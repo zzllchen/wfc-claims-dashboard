@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- This page can read the file you give it, and nothing else: it is not allowed to send anything anywhere (connect-src 'none'). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Flow Audit – what are your claims hiding?</title>
+<meta name="description" content="Flow Audit by WFC Systems: drop in an expense export and see duplicate receipts, claims on days off, odd amounts and double-paid software in seconds. The file never leaves your browser.">
+<meta name="theme-color" content="#1f4ad8">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css?v=30">
+<link rel="stylesheet" href="css/audit.css?v=1">
+</head>
+<body>
+<header class="top">
+  <div class="wrap headbar">
+    <div class="brand"><img id="brandLogo" alt="WFC Systems"><span class="bname"><b>Flow</b><small>Audit</small></span></div>
+    <div class="topbtns">
+      <span class="lockchip" title="This page cannot send your file anywhere. You can check: open your browser's network tab while you use it."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Your file stays in this browser</span>
+      <button class="ghost" id="btnPrint" type="button" hidden>Print or save as PDF</button>
+      <button class="ghost" id="btnAgain" type="button" hidden>Start again</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="msg" role="status" aria-live="polite"></div>
+
+  <section id="intro" class="hero">
+    <span class="eyebrow">WFC Systems · Flow Audit</span>
+    <h1>See what your expense claims are hiding.</h1>
+    <p class="lead">Drop in an export from your claims or expense system. In seconds Flow checks every line: the same receipt claimed twice, claims made on days off, amounts that don't add up, and software paid for more than once.</p>
+
+    <div class="drop" id="drop" role="button" tabindex="0" aria-label="Choose your claims file">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <b>Drop your claims file here</b>
+      <span>Excel (.xlsx) or CSV, or <u>choose a file</u></span>
+    </div>
+    <div class="herolinks">
+      <button class="ghost" id="btnSample" type="button">Try it with made-up sample data</button>
+      <button class="link" id="btnTemplate" type="button">Download a template</button>
+    </div>
+    <p class="fine">Nothing is uploaded. Your file is read inside this page, which is built so it cannot send data anywhere.</p>
+
+    <div class="checks" aria-label="What Flow checks">
+      <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></i><b>Same receipt twice</b><span>By the same person or by two, in any month. Or the same shop, day and amount with a different number.</span></div>
+      <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></i><b>Claims on days off</b><span>Add your leave records and Flow finds receipts dated on a day the person was away.</span></div>
+      <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg></i><b>Odd amounts</b><span>A line far above the usual, or fuel where the litres and the price cannot both be right.</span></div>
+      <div><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 21h8M12 17v4"/></svg></i><b>Software paid twice</b><span>AI tools and subscriptions several people pay for, price rises, and personal services.</span></div>
+    </div>
+  </section>
+
+  <div id="work" hidden>
+    <div id="sampleBanner"></div>
+    <section class="card filebar" id="claimsBar" aria-label="Your claims file"></section>
+    <section class="card mapcard" id="claimsMap" aria-label="Columns"></section>
+    <section class="card leavecard" id="leaveCard" aria-label="Leave file"></section>
+    <div id="results"></div>
+  </div>
+
+  <input type="file" id="fileClaims" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+  <input type="file" id="fileLeave" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+</main>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="assets/logo.js"></script>
+<script src="js/tabular.js?v=1"></script>
+<script src="js/audit.js?v=1"></script>
+<script src="js/subs.js?v=1"></script>
+<script src="js/carbon.js?v=1"></script>
+<script src="js/byod.js?v=1"></script>
+<script src="js/auditpage.js?v=1"></script>
+</body>
+</html>

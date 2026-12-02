@@ -42,16 +42,22 @@
   };
   const KIND_WORD = { fuel: 'fuel', toll: 'toll', parking: 'parking', medical: 'medical', ai: 'AI tools', device: 'device', travel: 'travel', transport: 'transport', shopping: 'online shopping', supplier: 'supplier', stay: 'accommodation', meals: 'meals', stationery: 'stationery', other: 'other' };
   // toll and parking lines carry the Touch 'n Go card or statement number, which is the same every month: never a duplicate
-  const statementLine = (k) => k === 'toll' || k === 'parking';
+  // (module default; run() can switch this off for a company whose toll and parking lines are single receipts, see opts.statements)
+  let statementLine = (k) => k === 'toll' || k === 'parking';
   const receiptKey = (no) => String(no || '').toLowerCase().replace(/[\s\-_.#/:]+/g, '');
   const shopKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const sameName = (a, b) => { const x = String(a || '').toLowerCase().trim(), y = String(b || '').toLowerCase().trim(); return !!x && !!y && (x === y || (x.length >= 4 && y.length >= 4 && (x.includes(y) || y.includes(x)))); };
   const lineId = (claimId, no) => `${claimId}#${no}`;
   /* a monthly total from the Touch 'n Go statement (the toll line, and parking summed from it): dated at the month's end, so its date says nothing.
      Known by its kind, by the name Touch 'n Go, or by carrying a toll line's card number. */
-  const summaryLine = (x, cards) => x.k === 'toll' || (x.k === 'parking' && (/touch\s*.?n\s*.?go|\btng\b/i.test(x.l.name || '') || cards.has(x.rn)));
-  // a short, plain pointer to another line: "Alex Tan's Oct 2026 claim, line 3 (RM 60.00)" or "line 3 of this claim"
-  const where = (x, from) => (x.c.id === from.c.id ? `line ${x.l.no} of this claim (${money(x.l.amount)})` : `${x.c.claimant}'s ${shortMonth(x.c.month)} claim, line ${x.l.no} (${money(x.l.amount)})`);
+  let summaryOn = true;
+  const summaryLine = (x, cards) => summaryOn && (x.k === 'toll' || (x.k === 'parking' && (/touch\s*.?n\s*.?go|\btng\b/i.test(x.l.name || '') || cards.has(x.rn))));
+  // a short, plain pointer to another line: "Alex Tan's Oct 2026 claim, line 3 (RM 60.00)" or "line 3 of this claim".
+  // For a spreadsheet the lines are the file's own rows ("row 57"), so the pointer names the row the person will find in their file.
+  let rowMode = false;
+  const where = (x, from) => (rowMode
+    ? (x.c.id === from.c.id ? `row ${x.l.no} (${money(x.l.amount)})` : `${x.c.claimant}'s row ${x.l.no} (${money(x.l.amount)}, ${shortMonth(x.c.month)})`)
+    : (x.c.id === from.c.id ? `line ${x.l.no} of this claim (${money(x.l.amount)})` : `${x.c.claimant}'s ${shortMonth(x.c.month)} claim, line ${x.l.no} (${money(x.l.amount)})`));
 
   /* every line of every claim, with what the checks need */
   function linesOf(claims) {
@@ -80,15 +86,31 @@
     return pairs;
   }
 
-  /* run every fixed check. opts: { photoMatches: [{ a: { claimId, line }, b: { claimId, line } }] (confirmed same files), policy: { claimId: findings } } */
+  /* run every fixed check. opts: { photoMatches: [{ a: { claimId, line }, b: { claimId, line } }] (confirmed same files), policy: { claimId: findings } }
+     For somebody else's spreadsheet (js/byod.js) more options, all off by default so the dashboard behaves as before:
+       skip: [check ids] to leave out (for example 'no-receipt-no' when the file has no receipt column)
+       leaveKinds: 'all' = a claim of any kind on a leave day is flagged (medical on sick leave is normal, so never that); default: parking, meals and hotels only
+       statements: false = toll and parking lines are ordinary receipts, not Touch 'n Go statement totals
+       rows: true = the pointers say "row 57" (the file's own row number, kept as the line number)
+       bigBy: 'category' = "much higher than usual" compares a line with the others of the same category label, not the same kind */
   function run(claims, leave, opts) {
     const o = opts || {};
+    const saved = { s: statementLine, m: summaryOn, r: rowMode };
+    statementLine = o.statements === false ? () => false : (k) => k === 'toll' || k === 'parking';
+    summaryOn = o.statements !== false;
+    rowMode = !!o.rows;
+    try { return runChecks(claims, leave, o); } finally { statementLine = saved.s; summaryOn = saved.m; rowMode = saved.r; }
+  }
+
+  function runChecks(claims, leave, o) {
+    const skip = new Set(o.skip || []);
     const all = linesOf(claims);
     const byLine = new Map(all.map((x) => [lineId(x.c.id, x.l.no), x]));
     const cards = new Set(all.filter((x) => x.k === 'toll' && x.rn).map((x) => x.rn));
     const flags = [];
     const seen = new Set();
     const add = (x, check, level, reason, related) => {
+      if (skip.has(check)) return;
       const key = `${check}|${lineId(x.c.id, x.l.no)}`;
       if (seen.has(key)) return;
       seen.add(key);
@@ -129,12 +151,15 @@
     // 4. parking, meals or a hotel on a day the person was on leave: worth a glance (WFC allows fuel all month, leave days too; statement totals have no real date;
     //    medical on sick leave is normal)
     const away = (leave || []).filter((v) => isIso(v.start));
+    const anyKind = o.leaveKinds === 'all';
     all.forEach((x) => {
-      if (!['parking', 'meals', 'stay'].includes(x.k) || !isIso(x.l.date) || summaryLine(x, cards)) return;
+      if (!(anyKind || ['parking', 'meals', 'stay'].includes(x.k)) || !isIso(x.l.date) || summaryLine(x, cards)) return;
       const v = away.find((a) => sameName(a.claimant, x.c.claimant) && x.l.date >= a.start && x.l.date <= (a.end || a.start));
       if (!v) return;
+      if (anyKind && x.k === 'medical' && v.type === 'sick') return;           // seeing a doctor on sick leave is what the leave is for
       const span = v.start === (v.end || v.start) ? 'that day' : `from ${niceDay(v.start)} to ${niceDay(v.end)}`;
-      add(x, 'on-leave', 'low', `${KIND_WORD[x.k][0].toUpperCase() + KIND_WORD[x.k].slice(1)} on ${niceDay(x.l.date)}, when ${x.c.claimant} was on ${LEAVE_WORD[v.type] || 'leave'} ${span}.`);
+      const what = anyKind && x.k === 'other' ? (String(x.l.category || '').trim() || 'A claim') : KIND_WORD[x.k];
+      add(x, 'on-leave', 'low', `${what[0].toUpperCase() + what.slice(1)} on ${niceDay(x.l.date)}, when ${x.c.claimant} was on ${LEAVE_WORD[v.type] || 'leave'} ${span}.`);
     });
 
     // 5. fuel figures read from the slip that cannot be right: the price a litre, or more than a car's tank
@@ -165,11 +190,15 @@
     });
 
     // 8. far above the usual line of its kind (needs enough lines to know what usual is)
-    groupBy(all.filter((x) => x.amount > 0), (x) => x.k).forEach((g) => {
+    const byCat = o.bigBy === 'category';
+    const catOf = (x) => String(x.l.category || '').toLowerCase().replace(/\s+/g, ' ').trim() || x.k;
+    groupBy(all.filter((x) => x.amount > 0), (x) => (byCat ? catOf(x) : x.k)).forEach((g) => {
       if (g.length < 6) return;
       const sorted = g.map((x) => x.amount).sort((a, b) => a - b);
       const median = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
-      g.forEach((x) => { if (x.amount >= 50 && x.amount > 3 * median) add(x, 'big-amount', 'low', `${money(x.amount)} is about ${Math.round(x.amount / median)} times a usual ${KIND_WORD[x.k]} line (${money(median)}).`); });
+      g.forEach((x) => {
+        if (x.amount >= 50 && x.amount > 3 * median) add(x, 'big-amount', x.amount >= 500 && x.amount >= 10 * median ? 'medium' : 'low', `${money(x.amount)} is about ${Math.round(x.amount / median)} times a usual ${byCat ? catOf(x) : KIND_WORD[x.k]} line (${money(median)}).`);
+      });
     });
 
     // 9. no receipt number (toll and parking carry the statement number instead)
@@ -270,12 +299,13 @@ Work out any sums yourself carefully from the lines given. Return {"findings": [
   ].join('\n');
 
   /* the audit as a spreadsheet (CSV rows), for the accountant's file or an auditor */
-  function csvRows(result) {
-    const out = [['Level', 'Check', 'Staff', 'Month', 'Line', 'Date', 'Shop or description', 'Type', 'Amount (RM)', 'What was found', 'Rule', 'Also on']];
+  function csvRows(result, opts) {
+    const rows = !!(opts && opts.rows);                    // a spreadsheet's own rows ("Row in your file") rather than the lines of a claim
+    const out = [['Level', 'Check', 'Staff', 'Month', rows ? 'Row in your file' : 'Line', 'Date', 'Shop or description', 'Type', 'Amount (RM)', 'What was found', 'Rule', 'Also on']];
     result.flags.forEach((f) => out.push([LEVEL_WORD[f.level], f.title, f.staff, f.monthLabel, f.wholeClaim ? 'whole claim' : f.line, f.date, f.shop, f.category, f.wholeClaim ? '' : f.amount.toFixed(2), f.reason, f.rule || '',
-      f.related.map((r) => `${r.staff} ${shortMonth(r.month)} line ${r.line}`).join('; ')]));
+      f.related.map((r) => `${r.staff} ${shortMonth(r.month)} ${rows ? 'row' : 'line'} ${r.line}`).join('; ')]));
     out.push([]);
-    out.push(['Checked', `${result.lines} lines on ${result.claims} claims`]);
+    out.push(['Checked', rows ? `${result.lines} rows` : `${result.lines} lines on ${result.claims} claims`]);
     out.push(['On high and medium flags', result.atRisk.toFixed(2)]);
     return out;
   }

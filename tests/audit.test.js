@@ -99,6 +99,11 @@ ok('much higher than usual needs six lines of the kind', () => {
   const f = A.run(many, []).flags.filter((x) => x.check === 'big-amount');
   assert.strictEqual(f.length, 1); assert.strictEqual(f[0].amount, 200); assert.ok(/about 5 times a usual fuel line \(RM 41\.50\)/.test(f[0].reason), f[0].reason);
 });
+ok('a line of RM 500 or more that is ten times the usual is medium, not just a note', () => {
+  const many = [claim('2026-10_x', 'X', '2026-10', [40, 42, 38, 45, 41, 900].map((a, i) => P(`2026-10-0${i + 1}`, 'Shop', 'r' + i * 111, a)))];
+  const f = A.run(many, []).flags.filter((x) => x.check === 'big-amount');
+  assert.strictEqual(f.length, 1); assert.strictEqual(f[0].level, 'medium'); assert.ok(/about 22 times/.test(f[0].reason), f[0].reason);
+});
 ok('photo candidates: same size and type on two lines; two photos of one line are fine; confirmed matches flag both lines', () => {
   const cs = [claim('a', 'A', '2026-10', [P('2026-10-01', 'S', '1', 1), P('2026-10-02', 'S', '2', 1)], { files: [{ id: 'f1', kind: 'receipt', line: 1, size: 1000, mime: 'image/jpeg' }, { id: 'f2', kind: 'receipt', line: 1, size: 1000, mime: 'image/jpeg' }] }),
     claim('b', 'B', '2026-10', [P('2026-10-03', 'S', '3', 1)], { files: [{ id: 'g1', kind: 'receipt', line: 1, size: 1000, mime: 'image/jpeg' }, { id: 'g2', kind: 'form-pdf', line: 0, size: 1000, mime: 'image/jpeg' }] })];
@@ -136,6 +141,11 @@ ok('the audit report has a row per flag and the totals', () => {
   assert.strictEqual(rows.length, 1 + res.flags.length + 3);
   assert.deepStrictEqual(rows[0].slice(0, 4), ['Level', 'Check', 'Staff', 'Month']);
   assert.deepStrictEqual(rows[rows.length - 1], ['On high and medium flags', '310.00']);
+});
+ok('for a spreadsheet the report says "row", not "line"', () => {
+  const rows = A.csvRows(A.run(claims, leave, { rows: true }), { rows: true });
+  assert.strictEqual(rows[0][4], 'Row in your file');
+  assert.ok(/ rows$/.test(rows[rows.length - 2][1]), rows[rows.length - 2][1]);
 });
 ok('clean claims: only New ones with no flag at all, and only once every check has run', () => {
   const c = (id, status) => ({ id, status: status || 'new' });

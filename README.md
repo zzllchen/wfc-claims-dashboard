@@ -30,6 +30,18 @@ Press **Leave** (the number beside it is how many applications are still New). A
 
 A green bar above the claims table says how many **New** claims passed every check, with **Mark N clean claims as Checked**. It lists names, months and totals first; confirm to mark them. Only claims with **no flag of any level** count, in the month, staff and search being viewed. A claim whose company-rules reading or photo comparison has not finished is shown as *still being checked* and is never ticked. "Passed" means the auditor found nothing, not that the claim is proven right. Code: `Audit.cleanClaims` in `js/audit.js`, tested in `tests/audit.test.js`.
 
+## Flow Audit: check somebody else's claims file (`audit.html`)
+
+A separate page, for showing Flow to a company that already has its own claims system. Open `audit.html` (live: https://zzllchen.github.io/wfc-claims-dashboard/audit.html), drop in an Excel (.xlsx) or CSV export, and Flow reads the columns, checks every row and shows the findings. **No login, no inbox, none of WFC's real claims**: it never touches the password or the Google inbox, so it is safe to open in front of a prospect.
+
+- **Nothing leaves the browser.** The page carries a Content-Security-Policy with `connect-src 'none'`, so it is not allowed to send anything anywhere (look at the Network tab while using it: no requests after the page loads). Reading the file, the checks and the CSV downloads all happen in the page.
+- **Columns are guessed, then shown.** From the headings (English and Bahasa Melayu) and the values; a title row above the headings is skipped; dates are read day first unless a date in the file proves month first; amounts like `RM 1,234.50` and `(12.00)` work; total rows and credits are left out and counted. A wrong guess is changed in a drop-down and the findings update at once.
+- **Optional leave file** (person, first day, last day, type): a claim of any kind dated on a leave day is flagged (a clinic visit on sick leave is not).
+- **What it finds:** the same receipt number twice (any people, any month), the same shop + date + amount with another number, claims on leave days, fuel whose litres and amount do not make a believable price a litre, a line far above the usual for its type (RM 500+ and ten times the usual is *medium*), two fuel fills a day, rows with no receipt number; then the software and AI tools several people pay for, price rises and personal services; fuel carbon (estimated from the amount when there are no litres); spend by type; people with the most to check. Each finding names the **row in the person's own file**. Findings are things to look at, never accusations. Exports: findings (CSV), software (CSV), carbon (CSV), print / save as PDF.
+- **Try it with made-up sample data** builds a 267-row export (invented names, dd/mm/yyyy dates) with a few things wrong on purpose, and a leave file.
+- Code: `js/tabular.js` (reading .xlsx with the zip reader already in `vendor/`, CSV, dates, amounts), `js/byod.js` (columns -> claims -> report, the sample), `js/auditpage.js` + `css/audit.css` (the page). The checks are the same `js/audit.js`, `js/subs.js` and `js/carbon.js` the dashboard uses, with options switched on only for this page (`skip`, `leaveKinds: 'all'`, `statements: false`, `rows: true`, `bigBy: 'category'`).
+- **Not done yet:** a folder of receipt photos or PDFs (needs the receipt reader and Claude, so not "stays in the browser"), the company's own policy in plain words, Ask Flow over the file, old `.xls` files.
+
 ## Export for AutoCount (no retyping)
 
 **Export > Export for AutoCount** makes one Excel file of journal entries from the claims on screen (month, staff and search filters apply; by default only claims marked **Checked**). In AutoCount: **Journal Entry > Import From Excel**.
@@ -135,6 +147,7 @@ The Claim Builder can read receipt photos with Claude without anyone pasting a k
 index.html, css/, js/       the dashboard page (js/config.js holds the inbox address)
 js/inbox.js                 talks to the inbox
 js/sample.js                made-up claims for the demo view
+audit.html, js/tabular.js, js/byod.js, js/auditpage.js, css/audit.css   Flow Audit (check somebody else's claims file)
 server/server.js            the local inbox (also serves the page); no packages needed
 backend/Code.gs             the Google inbox (Apps Script)
 tests/                      node tests/server.test.js, appsscript.test.js, remind.test.js, sender.test.js (fakegoogle.js is the stand-in for Google they share)
@@ -150,6 +163,9 @@ node tests/server.test.js       the local inbox over real HTTP (+ browser rules,
 node tests/appsscript.test.js   Code.gs against a stand-in for Google (logic only: see below)
 node tests/remind.test.js       the monthly reminders: the signing maths against Node's own crypto, who is pinged on which day, the trigger
 node tests/sender.test.js       the Claim Builder's sender against the local inbox
+node tests/tabular.test.js      Flow Audit: reading .xlsx and CSV, dates, amounts
+node tests/byod.test.js         Flow Audit: matching columns, rows into claims, the report on the sample
+node tests/audit.test.js        the auditor's checks (also with the spreadsheet options)
 ```
 
 `appsscript.test.js` proves the logic and that Google's version answers exactly like the local one. It cannot prove that Google accepts the script and its permissions: that is only known at the first real deploy. In the same way `remind.test.js` proves the reminder signature is valid (Node's crypto checks it) but cannot prove that Google's, Apple's or Mozilla's push services accept the pings: that is only known at the first real `remindNow`.
