@@ -42,6 +42,19 @@ A separate page, for showing Flow to a company that already has its own claims s
 - Code: `js/tabular.js` (reading .xlsx with the zip reader already in `vendor/`, CSV, dates, amounts), `js/byod.js` (columns -> claims -> report, the sample), `js/auditpage.js` + `css/audit.css` (the page). The checks are the same `js/audit.js`, `js/subs.js` and `js/carbon.js` the dashboard uses, with options switched on only for this page (`skip`, `leaveKinds: 'all'`, `statements: false`, `rows: true`, `bigBy: 'category'`).
 - **Not done yet:** a folder of receipt photos or PDFs (needs the receipt reader and Claude, so not "stays in the browser"), the company's own policy in plain words, Ask Flow over the file, old `.xls` files.
 
+## Flow Audit: supplier invoices (`match.html`)
+
+The second audit page (the "Supplier invoices" tab next to "Claims" in the header), same rules as `audit.html`: no login, no inbox, nothing leaves the browser (CSP `connect-src 'none'`). Drop in the supplier invoice export and, if there are any, the purchase orders and the goods received / delivery orders (all three at once works: each file is told apart by its name and headings). Columns are guessed and shown, as on the claims page. Code: `js/match.js` (all the logic, node-testable), `js/matchpage.js` + `match.html`, tests `tests/match.test.js`.
+
+- **Invoices only:** the same invoice twice (any spelling of the supplier's legal name), the same supplier + amount within 3 days under a new number (high when against the same PO), the same item dearer from one supplier, prices that crept up (3+ purchases, latest 10% above the first).
+- **+ purchase orders:** no PO (medium from RM 1,000), PO not in the list, PO issued to another supplier, invoiced over the PO (running total, 1% or RM 1 tolerance), item not on the PO, unit price above the PO, invoice dated before the PO.
+- **+ goods received:** billed for more than was delivered (running, by item), nothing received for the PO. Without deliveries: more billed than ordered.
+- **e-Invoice reference** column (if the file has one): blank = low note. No legal claim is made about when it is required: ask the accountant.
+- One cause, one finding: a copied invoice does not also show as "over the PO" and "not received"; a price above the PO does not also show as "over the PO". **At stake** = the most a high or medium finding says per invoice, never more than the invoice. It is what might be overpaid or unsupported, not a verdict.
+- Item names are matched exactly, then by words (a name wholly inside another counts); an ambiguous match is left as "not on the PO". Check units and pack sizes before asking a supplier for a better price. Amounts are compared as they are in each file: both with tax or both without.
+- Try it with made-up sample data: 30 invoices, 27 POs, 26 deliveries, 8 things wrong on purpose (RM 16,274 at stake).
+- **Not done yet:** invoices as PDFs or photos (needs the receipt reader and Claude, so no longer "stays in the browser"), credit notes, payment terms and late payment, quantity units converted between packs, posting to AutoCount.
+
 ## Export for AutoCount (no retyping)
 
 **Export > Export for AutoCount** makes one Excel file of journal entries from the claims on screen (month, staff and search filters apply; by default only claims marked **Checked**). In AutoCount: **Journal Entry > Import From Excel**.
@@ -148,6 +161,7 @@ index.html, css/, js/       the dashboard page (js/config.js holds the inbox add
 js/inbox.js                 talks to the inbox
 js/sample.js                made-up claims for the demo view
 audit.html, js/tabular.js, js/byod.js, js/auditpage.js, css/audit.css   Flow Audit (check somebody else's claims file)
+match.html, js/match.js, js/matchpage.js   Flow Audit, supplier invoices (invoices vs purchase orders vs goods received)
 server/server.js            the local inbox (also serves the page); no packages needed
 backend/Code.gs             the Google inbox (Apps Script)
 tests/                      node tests/server.test.js, appsscript.test.js, remind.test.js, sender.test.js (fakegoogle.js is the stand-in for Google they share)
@@ -165,6 +179,7 @@ node tests/remind.test.js       the monthly reminders: the signing maths against
 node tests/sender.test.js       the Claim Builder's sender against the local inbox
 node tests/tabular.test.js      Flow Audit: reading .xlsx and CSV, dates, amounts
 node tests/byod.test.js         Flow Audit: matching columns, rows into claims, the report on the sample
+node tests/match.test.js        Flow Audit, supplier invoices: every check, the sample, the exports
 node tests/audit.test.js        the auditor's checks (also with the spreadsheet options)
 ```
 
